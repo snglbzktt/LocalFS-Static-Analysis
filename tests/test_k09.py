@@ -50,4 +50,3 @@ def test_sort_by_date(order, expected):
         main._sort_files(files, ".", "date", order)
 
     assert [file["name"] for file in files] == expected
-

@@ -478,7 +478,9 @@ def get_media_metadata(filename):
                 meta["height"] = img.height
                 meta["format"] = img.format
                 meta["mode"] = img.mode
-        except (ImportError, OSError):
+        except ImportError:
+            pass
+        except (OSError, Image.DecompressionBombError):
             pass
     elif ext in video_exts or ext == '.mp3':
         try:

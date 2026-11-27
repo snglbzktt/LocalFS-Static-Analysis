@@ -2110,6 +2110,20 @@ class TestMetadata:
         assert "size" in data
         assert "modified" in data
 
+    def test_metadata_decompression_bomb(self, test_config, media_dir):
+        image = pytest.importorskip("PIL.Image")
+        path = media_dir / "oversized.png"
+        path.write_bytes(b"test")
+        with patch.object(image, "open", side_effect=image.DecompressionBombError(str(path))) as opened:
+            result = main.get_media_metadata(path.name)
+
+        opened.assert_called_once()
+        assert result == {
+            "filename": path.name,
+            "size": path.stat().st_size,
+            "modified": main.datetime.fromtimestamp(path.stat().st_mtime).isoformat(),
+        }
+
     def test_metadata_video_file(self, test_config, client, media_dir):
         import subprocess
         result = subprocess.run(
