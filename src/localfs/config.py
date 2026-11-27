@@ -1,19 +1,22 @@
 # localfs/config.py
 
-import secrets, os
+import os
+import secrets
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as _meta_version
 
 BASE_DIR = os.path.join(os.path.expanduser("~"), ".config", "neostore", "localfs")
 
 # --- Version ---
+
 try:
-    from importlib.metadata import version as _meta_version
     VERSION = _meta_version("localfs")
-except Exception:
+except PackageNotFoundError:
     _VERSION_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".version")
     try:
-        with open(_VERSION_FILE) as _f:
+        with open(_VERSION_FILE, encoding="utf-8") as _f:
             VERSION = _f.read().strip()
-    except Exception:
+    except (OSError, UnicodeDecodeError):
         VERSION = "0.0.0"
 
 # --- General Settings ---
