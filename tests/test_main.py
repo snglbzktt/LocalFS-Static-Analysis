@@ -2124,6 +2124,48 @@ class TestMetadata:
             "modified": main.datetime.fromtimestamp(path.stat().st_mtime).isoformat(),
         }
 
+    @pytest.mark.parametrize("error_type", [ImportError, OSError])
+    def test_metadata_pillow_import_failure(self, test_config, media_dir,
+                                            error_type):
+        import builtins
+
+        path = media_dir / "unreadable.png"
+        path.write_bytes(b"test")
+        real_import = builtins.__import__
+
+        def import_module(name, *args, **kwargs):
+            if name == "PIL":
+                raise error_type("simulated Pillow import error")
+            return real_import(name, *args, **kwargs)
+
+        with patch("builtins.__import__", side_effect=import_module):
+            result = main.get_media_metadata(path.name)
+
+        assert result == {
+            "filename": path.name,
+            "size": path.stat().st_size,
+            "modified": main.datetime.fromtimestamp(
+                path.stat().st_mtime
+            ).isoformat(),
+        }
+
+    def test_metadata_pillow_open_oserror(self, test_config, media_dir):
+        image = pytest.importorskip("PIL.Image")
+        path = media_dir / "invalid.png"
+        path.write_bytes(b"test")
+
+        with patch.object(image, "open", side_effect=OSError) as opened:
+            result = main.get_media_metadata(path.name)
+
+        opened.assert_called_once()
+        assert result == {
+            "filename": path.name,
+            "size": path.stat().st_size,
+            "modified": main.datetime.fromtimestamp(
+                path.stat().st_mtime
+            ).isoformat(),
+        }
+
     def test_metadata_video_file(self, test_config, client, media_dir):
         import subprocess
         result = subprocess.run(

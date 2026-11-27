@@ -585,15 +585,17 @@ def get_media_metadata(filename):
     if ext in img_exts:
         try:
             from PIL import Image
-            with Image.open(abs_path) as img:
-                meta["width"] = img.width
-                meta["height"] = img.height
-                meta["format"] = img.format
-                meta["mode"] = img.mode
-        except ImportError:
+        except (ImportError, OSError):
             pass
-        except (OSError, Image.DecompressionBombError):
-            pass
+        else:
+            try:
+                with Image.open(abs_path) as img:
+                    meta["width"] = img.width
+                    meta["height"] = img.height
+                    meta["format"] = img.format
+                    meta["mode"] = img.mode
+            except (OSError, Image.DecompressionBombError):
+                pass
     elif ext in video_exts or ext == '.mp3':
         try:
             ffprobe = resolve_media_tool("ffprobe")
