@@ -1297,7 +1297,7 @@ class TestCheckFfmpeg:
 # =============================================================================
 
 class TestMainCli:
-    _KW = dict(port=None, host=None, key=None, media=None, no_auth=False, theme=None, mode=None, add_user=None, remove_user=None)
+    _KW = dict(port=None, host=None, key=None, media=None, no_auth=False, theme=None, mode=None, username_to_add=None, username_to_remove=None)
 
     def test_default_no_share(self, test_config, media_dir, data_dir, thumb_dir):
         with patch.object(main, "setup_directories") as mock_setup:

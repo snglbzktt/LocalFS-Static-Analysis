@@ -138,7 +138,7 @@ def load_config():
                 CURRENT_THEME = name
                 CURRENT_MODE = mode
                 return
-        except Exception:
+        except (OSError, ValueError, AttributeError, TypeError):
             pass
     CURRENT_THEME = "dark"
     CURRENT_MODE = "dark"
@@ -148,15 +148,12 @@ def save_config(name, mode=None):
     ensure_config_dir()
     if mode is None:
         mode = THEMES.get(name, {}).get("mode", "dark")
-    try:
-        import tomli_w
-    except ImportError:
-        pass
+
     lines = ["[theme]", f'name = "{name}"', f'mode = "{mode}"', ""]
     try:
-        with open(CONFIG_FILE, "w") as f:
+        with open(CONFIG_FILE, "w", encoding="utf-8") as f:
             f.write("\n".join(lines))
-    except Exception:
+    except (OSError, UnicodeEncodeError):
         pass
     load_config()
 

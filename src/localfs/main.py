@@ -157,39 +157,44 @@ theme_mod.load_config()
 # --- User management ---
 
 def load_users():
+    """Load user records from the configured users file."""
     if not os.path.exists(config.USERS_FILE):
         return {}
     try:
-        with open(config.USERS_FILE) as f:
+        with open(config.USERS_FILE, encoding="utf-8") as f:
             return json.load(f)
-    except Exception:
+    except (OSError, ValueError):
         return {}
 
-
 def save_users(users):
+    """Save user records to the configured users file."""
     os.makedirs(config.BASE_DIR, exist_ok=True)
-    with open(config.USERS_FILE, "w") as f:
+    with open(config.USERS_FILE, "w", encoding="utf-8") as f:
         json.dump(users, f, indent=4)
 
 
 def user_exists(username):
+    """Check whether the specified user exists."""
     users = load_users()
     return username in users
 
 
 def add_user(username, password):
+    """Add a user account with the supplied credentials."""
     users = load_users()
     users[username] = generate_password_hash(password)
     save_users(users)
 
 
 def remove_user(username):
+    """Remove the specified user account."""
     users = load_users()
     users.pop(username, None)
     save_users(users)
 
 
 def authenticate_user(username, password):
+    """Validate the supplied user credentials."""
     users = load_users()
     hashed = users.get(username)
     if hashed and check_password_hash(hashed, password):
@@ -200,7 +205,6 @@ def authenticate_user(username, password):
 @app.context_processor
 def inject_theme():
     theme_name = theme_mod.CURRENT_THEME
-    theme_data = theme_mod.THEMES.get(theme_name)
     css_vars = theme_mod.get_theme_vars()
     return {
         "current_theme": theme_name,
@@ -217,10 +221,11 @@ def setup_directories():
     os.makedirs(config.TRASH_FOLDER, exist_ok=True)
 
 def log_activity(event_type, details):
+    """Record an application activity event."""
     log_file_path = os.path.join(config.DATA_FOLDER, config.DATA_FILE)
     try:
         os.makedirs(config.DATA_FOLDER, exist_ok=True)
-    except Exception:
+    except OSError:
         pass
     log_entry = {
         "timestamp": datetime.now().isoformat(),
@@ -231,12 +236,12 @@ def log_activity(event_type, details):
     try:
         data = []
         if os.path.exists(log_file_path):
-            with open(log_file_path, 'r') as f:
+            with open(log_file_path, 'r', encoding="utf-8") as f:
                 data = json.load(f)
         data.append(log_entry)
-        with open(log_file_path, 'w') as f:
+        with open(log_file_path, 'w', encoding="utf-8") as f:
             json.dump(data, f, indent=4)
-    except Exception as e:
+    except (OSError, ValueError, TypeError, AttributeError) as e:
         console.print(f"[bold red]Error logging activity:[/bold red] {e}")
 
 
@@ -247,9 +252,9 @@ def _load_trash_metadata():
     if not os.path.exists(path):
         return {}
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             return json.load(f)
-    except Exception:
+    except (OSError, ValueError):
         return {}
 
 
@@ -257,9 +262,9 @@ def _save_trash_metadata(meta):
     os.makedirs(config.TRASH_FOLDER, exist_ok=True)
     path = os.path.join(config.TRASH_FOLDER, config.TRASH_METADATA_FILE)
     try:
-        with open(path, 'w') as f:
+        with open(path, 'w', encoding="utf-8") as f:
             json.dump(meta, f, indent=4)
-    except Exception as e:
+    except (OSError, ValueError, TypeError) as e:
         console.print(f"[bold red]Error saving trash metadata:[/bold red] {e}")
 
 
@@ -272,7 +277,7 @@ def _trash_file(filepath, relative_path=""):
     trash_path = os.path.join(config.TRASH_FOLDER, trash_name)
     try:
         shutil.move(filepath, trash_path)
-    except Exception as e:
+    except OSError as e:
         console.print(f"[bold red]Error moving file to trash:[/bold red] {e}")
         return False
     meta = _load_trash_metadata()
@@ -309,7 +314,7 @@ def _restore_file(trash_name):
         counter += 1
     try:
         shutil.move(trash_path, dest)
-    except Exception as e:
+    except OSError as e:
         console.print(f"[bold red]Error restoring file:[/bold red] {e}")
         return False
     return True
@@ -446,6 +451,7 @@ _METADATA_CACHE = {}
 _METADATA_CACHE_MAX = 200
 
 def get_media_metadata(filename):
+    """Retrieve available metadata for a media file."""
     abs_path = resolve_media_path(filename)
     if abs_path is None or not os.path.isfile(abs_path):
         return None
@@ -472,14 +478,14 @@ def get_media_metadata(filename):
                 meta["height"] = img.height
                 meta["format"] = img.format
                 meta["mode"] = img.mode
-        except Exception:
+        except (ImportError, OSError):
             pass
     elif ext in video_exts or ext == '.mp3':
         try:
             result = subprocess.run(
                 ['ffprobe', '-v', 'quiet', '-print_format', 'json',
                  '-show_format', '-show_streams', abs_path],
-                capture_output=True, text=True, timeout=15
+                capture_output=True, text=True, timeout=15, check=True
             )
             data = json.loads(result.stdout)
             fmt = data.get("format", {})
@@ -497,7 +503,7 @@ def get_media_metadata(filename):
                     meta["audio_codec"] = s.get("codec_name")
                     meta["audio_channels"] = s.get("channels")
                     meta["sample_rate"] = s.get("sample_rate")
-        except Exception:
+        except (OSError, subprocess.SubprocessError, ValueError, TypeError, AttributeError):
             pass
 
     if len(_METADATA_CACHE) >= _METADATA_CACHE_MAX:
@@ -523,7 +529,7 @@ def _generate_thumbnail_task(filename, source_path, thumb_rel, dest_path, thumb_
         with _thumbnail_lock:
             _thumbnail_pending.discard(filename)
         return True
-    except Exception as e:
+    except (OSError, subprocess.SubprocessError) as e:
         with _thumbnail_lock:
             _thumbnail_pending.discard(filename)
             _thumbnail_failed.add(filename)
@@ -638,6 +644,7 @@ def generate_file_info(entry, filepath, rel_path):
 
 
 def safe_join(directory, *path_parts):
+    """Join path components while checking directory boundaries."""
     joined = os.path.normpath(os.path.join(directory, *path_parts))
     if not joined.startswith(os.path.normpath(directory)):
         return None
@@ -704,18 +711,58 @@ def internal_error(e):
     return render_template('error.html', code=500, message="Internal server error."), 500
 
 
-@app.route('/')
-def index():
-    log_activity("page_view", {"page": "index"})
-    files_to_share = []
-    dirs = []
-    relative_dir = request.args.get("dir", "")
-    search_q = request.args.get("q", "").lower()
-    search_type = request.args.get("type", "").lower()
-    search_size = request.args.get("size", "").lower()
-    sort_by = request.args.get("sort", "name")
-    sort_order = request.args.get("order", "asc")
+def _matches_size_filter(filepath, search_size):
+    """Check whether a file matches the requested size filter."""
+    if not search_size:
+        return True
 
+    size = os.path.getsize(filepath)
+
+    if search_size == "small":
+        return size < 1024 * 1024
+
+    if search_size == "medium":
+        return 1024 * 1024 <= size < 100 * 1024 * 1024
+
+    if search_size == "large":
+        return size >= 100 * 1024 * 1024
+
+    return True
+def _sort_files(files_to_share, base, sort_by, sort_order):
+    """Sort files according to the requested criteria."""
+    reverse = sort_order == "desc"
+
+    if sort_by == "size":
+        def _sort_key(f):
+            try:
+                return os.path.getsize(os.path.join(base, f["name"]))
+            except OSError:
+                return 0
+
+        files_to_share.sort(key=_sort_key, reverse=reverse)
+
+    elif sort_by == "type":
+        files_to_share.sort(
+            key=lambda f: (f["type"], f["name"]),
+            reverse=reverse
+        )
+
+    elif sort_by == "date":
+        def _sort_key(f):
+            try:
+                return os.path.getmtime(os.path.join(base, f["name"]))
+            except OSError:
+                return 0
+
+        files_to_share.sort(key=_sort_key, reverse=reverse)
+
+    else:
+        files_to_share.sort(
+            key=lambda f: f["name"].lower(),
+            reverse=reverse
+        )
+def _resolve_index_directory(relative_dir, search_q, dirs):
+    """Resolve the requested directory and collect virtual folders."""
     if not relative_dir:
         for virt_name in sorted(config.MEDIA_EXTRA_DIRS):
             if os.path.isdir(config.MEDIA_EXTRA_DIRS[virt_name]):
@@ -728,6 +775,23 @@ def index():
         base = safe_join(config.MEDIA_FOLDER, relative_dir)
         if base is None or not os.path.isdir(base):
             abort(404)
+    return base
+
+
+@app.route('/')
+def index():
+    """Display shared files with search, filtering, and sorting."""
+    log_activity("page_view", {"page": "index"})
+    files_to_share = []
+    dirs = []
+    relative_dir = request.args.get("dir", "")
+    search_q = request.args.get("q", "").lower()
+    search_type = request.args.get("type", "").lower()
+    search_size = request.args.get("size", "").lower()
+    sort_by = request.args.get("sort", "name")
+    sort_order = request.args.get("order", "asc")
+
+    base = _resolve_index_directory(relative_dir, search_q, dirs)
 
     try:
         for entry in sorted(os.listdir(base)):
@@ -748,44 +812,20 @@ def index():
                 continue
             if search_type and file_type != search_type:
                 continue
-            if search_size:
-                sz = os.path.getsize(filepath)
-                if search_size == "small" and sz >= 1024 * 1024:
-                    continue
-                if search_size == "medium" and not (1024 * 1024 <= sz < 100 * 1024 * 1024):
-                    continue
-                if search_size == "large" and sz < 100 * 1024 * 1024:
-                    continue
+            if not _matches_size_filter(filepath, search_size):
+                continue
 
             info = generate_file_info(entry, filepath, rel_path)
             files_to_share.append(info)
 
-        if sort_by == "size":
-            def _sort_key(f):
-                try:
-                    return os.path.getsize(os.path.join(base, f["name"]))
-                except OSError:
-                    return 0
-            files_to_share.sort(key=_sort_key, reverse=(sort_order == "desc"))
-        elif sort_by == "type":
-            files_to_share.sort(key=lambda f: (f["type"], f["name"]), reverse=(sort_order == "desc"))
-        elif sort_by == "date":
-            def _sort_key(f):
-                try:
-                    return os.path.getmtime(os.path.join(base, f["name"]))
-                except OSError:
-                    return 0
-            files_to_share.sort(key=_sort_key, reverse=(sort_order == "desc"))
-        else:
-            files_to_share.sort(key=lambda f: f["name"].lower(), reverse=(sort_order == "desc"))
-    except Exception as e:
+        _sort_files(files_to_share, base, sort_by, sort_order)
+    except OSError as e:
         console.print(f"[bold red]Error reading media folder:[/bold red] {e}")
 
-    crumbs = build_breadcrumbs(relative_dir)
-    parent = parent_dir(relative_dir)
-
     return render_template("index.html", files=files_to_share, dirs=dirs,
-                           breadcrumbs=crumbs, parent_dir=parent, current_dir=relative_dir,
+                           breadcrumbs=build_breadcrumbs(relative_dir),
+                           parent_dir=parent_dir(relative_dir),
+                           current_dir=relative_dir,
                            search_q=search_q, search_type=search_type, search_size=search_size,
                            sort_by=sort_by, sort_order=sort_order)
 
@@ -878,7 +918,7 @@ def preview_file(filename):
     try:
         with open(filepath, 'r', encoding='utf-8', errors='replace') as f:
             raw = f.read()
-    except Exception:
+    except OSError:
         abort(500)
 
     content = raw
@@ -1004,11 +1044,11 @@ def api_data():
     log_activity("api_access_granted", {})
     log_file_path = os.path.join(config.DATA_FOLDER, config.DATA_FILE)
     try:
-        with open(log_file_path, 'r') as f:
+        with open(log_file_path, 'r', encoding="utf-8") as f:
             return jsonify(json.load(f))
     except FileNotFoundError:
         return jsonify({"message": "No data logged yet."})
-    except Exception as e:
+    except (OSError, ValueError, TypeError) as e:
         return jsonify({"error": f"Could not retrieve data: {e}"}), 500
 
 
@@ -1351,9 +1391,16 @@ def _self_uninstall():
 @click.option('--no-auth', is_flag=True, help='Disable access key requirement.')
 @click.option('--theme', default=None, help='Theme name (default: dark).')
 @click.option('--mode', default=None, type=click.Choice(['dark', 'light']), help='Color mode: dark or light.')
-@click.option('--add-user', default=None, help='Create a user account (prompts for password).')
-@click.option('--remove-user', default=None, help='Remove a user account.')
-def main(share, selfuninstall, port, host, key, media, no_auth, theme, mode, add_user, remove_user):
+@click.option(
+    '--add-user', 'username_to_add', default=None,
+    help='Create a user account (prompts for password).'
+)
+@click.option(
+    '--remove-user', 'username_to_remove', default=None,
+    help='Remove a user account.'
+)
+def main(share, selfuninstall, port, host, key, media, no_auth,
+         theme, mode, username_to_add, username_to_remove):
     """localfs: A simple local file sharing service."""
     if selfuninstall:
         _self_uninstall()
@@ -1385,9 +1432,9 @@ def main(share, selfuninstall, port, host, key, media, no_auth, theme, mode, add
         theme_mod.save_config(theme_mod.CURRENT_THEME, mode)
         theme_mod.load_config()
 
-    if add_user:
+    if username_to_add:
         import getpass
-        password = getpass.getpass(f"Password for '{add_user}': ")
+        password = getpass.getpass(f"Password for '{username_to_add}': ")
         confirm = getpass.getpass("Confirm password: ")
         if password != confirm:
             console.print("[red]Passwords do not match.[/red]")
@@ -1395,16 +1442,16 @@ def main(share, selfuninstall, port, host, key, media, no_auth, theme, mode, add
         if len(password) < 4:
             console.print("[red]Password must be at least 4 characters.[/red]")
             sys.exit(1)
-        add_user(add_user, password)
-        console.print(f"[green]User '{add_user}' created.[/green]")
+        add_user(username_to_add, password)
+        console.print(f"[green]User '{username_to_add}' created.[/green]")
         sys.exit(0)
 
-    if remove_user:
-        if not user_exists(remove_user):
-            console.print(f"[red]User '{remove_user}' not found.[/red]")
+    if username_to_remove:
+        if not user_exists(username_to_remove):
+            console.print(f"[red]User '{username_to_remove}' not found.[/red]")
             sys.exit(1)
-        remove_user(remove_user)
-        console.print(f"[green]User '{remove_user}' removed.[/green]")
+        remove_user(username_to_remove)
+        console.print(f"[green]User '{username_to_remove}' removed.[/green]")
         sys.exit(0)
 
     setup_directories()
@@ -1418,14 +1465,14 @@ def main(share, selfuninstall, port, host, key, media, no_auth, theme, mode, add
         s.connect(("8.8.8.8", 80))
         local_ip = s.getsockname()[0]
         s.close()
-    except Exception:
+    except OSError:
         local_ip = "127.0.0.1"
 
     access_url_local = f"http://127.0.0.1:{config.PORT}"
     access_url_net = f"http://{local_ip}:{config.PORT}"
 
     if share == 'free':
-        console.print(f" * Mode: [bold green]Free[/bold green] — no key required, open access")
+        console.print(" * Mode: [bold green]Free[/bold green] — no key required, open access")
         console.print(f" * Local:    [link={access_url_local}]{access_url_local}[/link]")
         console.print(f" * Network:  [link={access_url_net}]{access_url_net}[/link]")
     elif config.WEBSITE_ACCESS_KEY_REQUIRED:
@@ -1437,7 +1484,7 @@ def main(share, selfuninstall, port, host, key, media, no_auth, theme, mode, add
         console.print(f" * Network:  [link={access_url_net}]{access_url_net}[/link]")
 
     if share == 'key':
-        console.print(f" * API Sharing: [bold green]Enabled[/bold green] (endpoint: /api)")
+        console.print(" * API Sharing: [bold green]Enabled[/bold green] (endpoint: /api)")
 
     console.print("[yellow]Press CTRL+C to stop the server.[/yellow]")
 
