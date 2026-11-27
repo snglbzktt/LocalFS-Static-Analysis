@@ -8,8 +8,10 @@ import subprocess
 import importlib.util
 import shutil
 import mimetypes
+import stat
 from io import BytesIO
 from datetime import datetime
+from pathlib import Path
 
 from . import config
 
@@ -83,6 +85,51 @@ def _detect_platform():
     return system, None, None, "ffmpeg"
 
 
+def resolve_media_tool(name):
+    """Find a native executable in operator configuration or the install PATH."""
+    executable = f"{name}.exe" if os.name == "nt" else name
+    override = os.environ.get(f"LOCALFS_{name.upper()}_PATH")
+    if override:
+        candidates = [Path(override)]
+    else:
+        candidates = [
+            Path(entry.strip('"') if os.name == "nt" else entry) / executable
+            for entry in os.get_exec_path()
+        ]
+
+    try:
+        working_dir = Path.cwd().resolve()
+        media_roots = [
+            Path(root).resolve()
+            for root in (config.MEDIA_FOLDER, *config.MEDIA_EXTRA_DIRS.values(), config.THUMBNAIL_FOLDER)
+        ]
+    except (OSError, RuntimeError, ValueError):
+        return None
+    for candidate in candidates:
+        if not candidate.is_absolute() or (os.name == "nt" and candidate.suffix.lower() != ".exe"):
+            continue
+        try:
+            target = candidate.resolve(strict=True)
+            directory = candidate.parent.resolve()
+            if os.name == "nt" and target.suffix.lower() != ".exe":
+                continue
+            if not override and working_dir in (directory, target.parent):
+                continue
+            if any(target.is_relative_to(root) or directory.is_relative_to(root) for root in media_roots):
+                continue
+            if not target.is_file() or not os.access(target, os.X_OK):
+                continue
+            if os.name == "posix" and any(
+                path.stat().st_mode & (stat.S_IWGRP | stat.S_IWOTH)
+                for path in (target, candidate.parent, target.parent, directory)
+            ):
+                continue
+        except (OSError, RuntimeError, ValueError):
+            continue
+        return str(target)
+    return None
+
+
 def check_ffmpeg():
     def print_fallback(msg):
         print(msg)
@@ -96,7 +143,7 @@ def check_ffmpeg():
 
     out = console.print if console else print_fallback
 
-    if shutil.which("ffmpeg"):
+    if resolve_media_tool("ffmpeg"):
         return
 
     out("Warning: ffmpeg is not installed — video thumbnails will not be generated.")
@@ -119,10 +166,10 @@ def check_ffmpeg():
         out(f"Installing ffmpeg via {pkg_manager}...")
         try:
             subprocess.check_call(install_cmd + [pkg_name])
-            if shutil.which("ffmpeg"):
+            if resolve_media_tool("ffmpeg"):
                 out("ffmpeg installed successfully!")
                 return
-            out("Installation completed but ffmpeg not found in PATH.")
+            out("Installation completed but no trusted ffmpeg executable was found.")
         except subprocess.CalledProcessError as e:
             out(f"Failed to install ffmpeg: {e}")
         except FileNotFoundError:
@@ -220,8 +267,9 @@ def log_activity(event_type, details):
     log_file_path = os.path.join(config.DATA_FOLDER, config.DATA_FILE)
     try:
         os.makedirs(config.DATA_FOLDER, exist_ok=True)
-    except Exception:
-        pass
+    except OSError:
+        app.logger.warning("Could not prepare the activity log directory")
+        return
     log_entry = {
         "timestamp": datetime.now().isoformat(),
         "event": event_type,
@@ -233,11 +281,14 @@ def log_activity(event_type, details):
         if os.path.exists(log_file_path):
             with open(log_file_path, 'r') as f:
                 data = json.load(f)
+        if not isinstance(data, list):
+            raise ValueError("Invalid activity log")
         data.append(log_entry)
+        serialized = json.dumps(data, indent=4)
         with open(log_file_path, 'w') as f:
-            json.dump(data, f, indent=4)
-    except Exception as e:
-        console.print(f"[bold red]Error logging activity:[/bold red] {e}")
+            f.write(serialized)
+    except (OSError, ValueError, TypeError):
+        app.logger.warning("Could not write the activity log")
 
 
 # ─── Trash / Recycle Bin ──────────────────────────────────────────────────────
@@ -476,17 +527,26 @@ def get_media_metadata(filename):
             pass
     elif ext in video_exts or ext == '.mp3':
         try:
+            ffprobe = resolve_media_tool("ffprobe")
+            if ffprobe is None:
+                raise FileNotFoundError("ffprobe is unavailable")
             result = subprocess.run(
-                ['ffprobe', '-v', 'quiet', '-print_format', 'json',
-                 '-show_format', '-show_streams', abs_path],
-                capture_output=True, text=True, timeout=15
+                [ffprobe, '-v', 'quiet', '-print_format', 'json',
+                 '-show_format', '-show_streams', os.path.abspath(abs_path)],
+                capture_output=True, text=True, timeout=15, check=True, shell=False
             )
             data = json.loads(result.stdout)
+            if not isinstance(data, dict):
+                raise ValueError("Invalid media probe output")
             fmt = data.get("format", {})
             streams = data.get("streams", [])
+            if not isinstance(fmt, dict) or not isinstance(streams, list):
+                raise ValueError("Invalid media probe output")
             meta["duration"] = float(fmt.get("duration", 0))
             meta["bitrate"] = int(fmt.get("bit_rate", 0))
             for s in streams:
+                if not isinstance(s, dict):
+                    continue
                 codec_type = s.get("codec_type")
                 if codec_type == "video" and "width" not in meta:
                     meta["width"] = s.get("width")
@@ -497,8 +557,12 @@ def get_media_metadata(filename):
                     meta["audio_codec"] = s.get("codec_name")
                     meta["audio_channels"] = s.get("channels")
                     meta["sample_rate"] = s.get("sample_rate")
-        except Exception:
-            pass
+        except FileNotFoundError:
+            app.logger.debug("Media metadata tool unavailable")
+        except subprocess.TimeoutExpired:
+            app.logger.warning("Media metadata probe timed out")
+        except (OSError, subprocess.CalledProcessError, ValueError, TypeError, OverflowError):
+            app.logger.debug("Could not read media metadata")
 
     if len(_METADATA_CACHE) >= _METADATA_CACHE_MAX:
         _METADATA_CACHE.clear()
@@ -514,20 +578,23 @@ _thumbnail_lock = threading.Lock()
 
 def _generate_thumbnail_task(filename, source_path, thumb_rel, dest_path, thumb_dir):
     try:
+        ffmpeg = resolve_media_tool("ffmpeg")
+        if ffmpeg is None:
+            raise FileNotFoundError("ffmpeg is unavailable")
         os.makedirs(thumb_dir, exist_ok=True)
         command = [
-            'ffmpeg', '-i', source_path, '-ss', '00:00:01.000',
-            '-vframes', '1', '-y', dest_path, '-loglevel', 'error'
+            ffmpeg, '-i', os.path.abspath(source_path), '-ss', '00:00:01.000',
+            '-vframes', '1', '-y', os.path.abspath(dest_path), '-loglevel', 'error'
         ]
-        subprocess.run(command, check=True)
+        subprocess.run(command, check=True, shell=False)
         with _thumbnail_lock:
             _thumbnail_pending.discard(filename)
         return True
-    except Exception as e:
+    except (OSError, subprocess.SubprocessError):
         with _thumbnail_lock:
             _thumbnail_pending.discard(filename)
             _thumbnail_failed.add(filename)
-        console.print(f"[bold yellow]Warning:[/bold yellow] Could not generate thumbnail for '{filename}'. Reason: {e}")
+        app.logger.warning("Could not generate a media thumbnail")
         return False
 
 

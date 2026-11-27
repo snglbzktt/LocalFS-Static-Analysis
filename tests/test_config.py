@@ -11,7 +11,7 @@ class TestConfigValues:
         assert config.PORT == 5000
 
     def test_debug(self):
-        assert config.DEBUG is True
+        assert config.DEBUG is False
 
     def test_base_dir(self):
         assert config.BASE_DIR.endswith("/.config/neostore/localfs") or config.BASE_DIR.endswith("\\.config\\neostore\\localfs")

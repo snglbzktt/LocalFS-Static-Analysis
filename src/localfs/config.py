@@ -19,7 +19,7 @@ except Exception:
 # --- General Settings ---
 HOST = "0.0.0.0"
 PORT = 5000
-DEBUG = True
+DEBUG = False
 
 # --- Folder and File Paths ---
 MEDIA_FOLDER = os.path.join(os.path.expanduser("~"), "Downloads")

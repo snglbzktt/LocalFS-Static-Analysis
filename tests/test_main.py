@@ -1206,7 +1206,7 @@ class TestCheckAndInstallDependencies:
 
 class TestCheckFfmpeg:
     def test_passes_when_ffmpeg_installed(self):
-        with patch("shutil.which", return_value="/usr/bin/ffmpeg"):
+        with patch.object(main, "resolve_media_tool", return_value="/usr/bin/ffmpeg"):
             main.check_ffmpeg()
 
     def test_exits_on_unsupported_platform(self):
