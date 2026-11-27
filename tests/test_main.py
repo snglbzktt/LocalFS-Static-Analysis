@@ -2129,7 +2129,7 @@ class TestMetadata:
                                             error_type):
         import builtins
 
-        path = media_dir / "unreadable.png"
+        path = media_dir / f"unreadable-{error_type.__name__}.png"
         path.write_bytes(b"test")
         real_import = builtins.__import__
 
@@ -2138,8 +2138,10 @@ class TestMetadata:
                 raise error_type("simulated Pillow import error")
             return real_import(name, *args, **kwargs)
 
-        with patch("builtins.__import__", side_effect=import_module):
+        with patch("builtins.__import__", side_effect=import_module) as load:
             result = main.get_media_metadata(path.name)
+
+        assert any(call.args[0] == "PIL" for call in load.call_args_list)
 
         assert result == {
             "filename": path.name,
