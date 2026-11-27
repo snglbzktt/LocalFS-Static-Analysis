@@ -1206,7 +1206,7 @@ class TestCheckAndInstallDependencies:
 
 class TestCheckFfmpeg:
     def test_passes_when_ffmpeg_installed(self):
-        with patch("shutil.which", return_value="/usr/bin/ffmpeg"):
+        with patch.object(main, "resolve_media_tool", return_value="/usr/bin/ffmpeg"):
             main.check_ffmpeg()
 
     def test_exits_on_unsupported_platform(self):
@@ -1297,7 +1297,7 @@ class TestCheckFfmpeg:
 # =============================================================================
 
 class TestMainCli:
-    _KW = dict(port=None, host=None, key=None, media=None, no_auth=False, theme=None, mode=None, add_user=None, remove_user=None)
+    _KW = dict(port=None, host=None, key=None, media=None, no_auth=False, theme=None, mode=None, username_to_add=None, username_to_remove=None)
 
     def test_default_no_share(self, test_config, media_dir, data_dir, thumb_dir):
         with patch.object(main, "setup_directories") as mock_setup:
@@ -2109,6 +2109,64 @@ class TestMetadata:
         assert data["height"] == 48
         assert "size" in data
         assert "modified" in data
+
+    def test_metadata_decompression_bomb(self, test_config, media_dir):
+        image = pytest.importorskip("PIL.Image")
+        path = media_dir / "oversized.png"
+        path.write_bytes(b"test")
+        with patch.object(image, "open", side_effect=image.DecompressionBombError(str(path))) as opened:
+            result = main.get_media_metadata(path.name)
+
+        opened.assert_called_once()
+        assert result == {
+            "filename": path.name,
+            "size": path.stat().st_size,
+            "modified": main.datetime.fromtimestamp(path.stat().st_mtime).isoformat(),
+        }
+
+    @pytest.mark.parametrize("error_type", [ImportError, OSError])
+    def test_metadata_pillow_import_failure(self, test_config, media_dir,
+                                            error_type):
+        import builtins
+
+        path = media_dir / f"unreadable-{error_type.__name__}.png"
+        path.write_bytes(b"test")
+        real_import = builtins.__import__
+
+        def import_module(name, *args, **kwargs):
+            if name == "PIL":
+                raise error_type("simulated Pillow import error")
+            return real_import(name, *args, **kwargs)
+
+        with patch("builtins.__import__", side_effect=import_module) as load:
+            result = main.get_media_metadata(path.name)
+
+        assert any(call.args[0] == "PIL" for call in load.call_args_list)
+
+        assert result == {
+            "filename": path.name,
+            "size": path.stat().st_size,
+            "modified": main.datetime.fromtimestamp(
+                path.stat().st_mtime
+            ).isoformat(),
+        }
+
+    def test_metadata_pillow_open_oserror(self, test_config, media_dir):
+        image = pytest.importorskip("PIL.Image")
+        path = media_dir / "invalid.png"
+        path.write_bytes(b"test")
+
+        with patch.object(image, "open", side_effect=OSError) as opened:
+            result = main.get_media_metadata(path.name)
+
+        opened.assert_called_once()
+        assert result == {
+            "filename": path.name,
+            "size": path.stat().st_size,
+            "modified": main.datetime.fromtimestamp(
+                path.stat().st_mtime
+            ).isoformat(),
+        }
 
     def test_metadata_video_file(self, test_config, client, media_dir):
         import subprocess
