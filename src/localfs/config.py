@@ -5,14 +5,17 @@ import secrets
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _meta_version
 
-BASE_DIR = os.path.join(os.path.expanduser("~"), ".config", "neostore", "localfs")
+BASE_DIR = os.path.join(
+    os.path.expanduser("~"), ".config", "neostore", "localfs"
+)
 
 # --- Version ---
 
 try:
     VERSION = _meta_version("localfs")
 except PackageNotFoundError:
-    _VERSION_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".version")
+    _VERSION_FILE = os.path.join(os.path.dirname(
+        os.path.abspath(__file__)), "..", "..", ".version")
     try:
         with open(_VERSION_FILE, encoding="utf-8") as _f:
             VERSION = _f.read().strip()
@@ -35,17 +38,23 @@ DATA_FILE = "localfs-data.json"
 THUMBNAIL_FOLDER = os.path.join(BASE_DIR, "thumbnails")
 
 # --- File Sharing Settings ---
-ALLOWED_EXTENSIONS = ".mkv .mp4 .mp3 .avi .mov .webm .wmv .flv .m4v .wav .flac .aac .wma .m4a .opus .ogg .jpg .jpeg .png .gif .webp .bmp .svg"
+ALLOWED_EXTENSIONS = (
+    ".mkv .mp4 .mp3 .avi .mov .webm .wmv .flv .m4v .wav"
+    " .flac .aac .wma .m4a .opus .ogg .jpg .jpeg .png"
+    " .gif .webp .bmp .svg"
+)
 
 # --- Security & API Settings ---
 # A secure, random key for accessing the API endpoint AND the website.
 API_KEY = secrets.token_hex(16)
 
-# Set to True to require the API key to access the website (e.g., http://.../?key=...).
-# Set to False to allow anyone on the network to view the website without a key.
+# Set to True to require the API key to access the website
+# (e.g., http://.../?key=...).
+# Set to False to allow anyone on the network
+# to view the website without a key.
 WEBSITE_ACCESS_KEY_REQUIRED = True
 
-# Flask session secret key
+# Flask session secret keys
 SECRET_KEY = secrets.token_hex(32)
 
 # User management

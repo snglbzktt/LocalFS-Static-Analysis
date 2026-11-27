@@ -15,6 +15,7 @@ from pathlib import Path
 
 from . import config
 
+
 def check_and_install_dependencies():
     def print_fallback(msg):
         print(msg)
@@ -29,7 +30,9 @@ def check_and_install_dependencies():
     out = console.print if console else print_fallback
 
     required_packages = ['flask', 'rich', 'click']
-    missing_packages = [pkg for pkg in required_packages if importlib.util.find_spec(pkg) is None]
+    missing_packages = [
+        pkg for pkg in required_packages
+        if importlib.util.find_spec(pkg) is None]
 
     if missing_packages:
         out(f"Warning: Missing packages: {', '.join(missing_packages)}")
@@ -40,15 +43,19 @@ def check_and_install_dependencies():
         if answer in ['y', 'yes', '']:
             try:
                 for package in missing_packages:
-                    subprocess.check_call([sys.executable, "-m", "pip", "install", package])
+                    subprocess.check_call(
+                        [sys.executable, "-m", "pip", "install", package])
                 out("Dependencies installed. Please restart the script.")
                 sys.exit(0)
             except subprocess.CalledProcessError as e:
-                out(f"Error installing dependencies. Please install manually. {e}")
+                out(
+                    f"Error installing dependencies. "
+                    f"Please install manually. {e}")
                 sys.exit(1)
         else:
             out("Cannot proceed without dependencies.")
             sys.exit(1)
+
 
 def _detect_platform():
     import platform as _platform
@@ -57,7 +64,8 @@ def _detect_platform():
     if system == "linux":
         if shutil.which("apt-get"):
             sudo = ["sudo"] if shutil.which("sudo") else []
-            return "linux", "apt-get", sudo + ["apt-get", "install", "-y"], "ffmpeg"
+            return "linux", "apt-get", sudo + \
+                ["apt-get", "install", "-y"], "ffmpeg"
         if shutil.which("dnf"):
             sudo = ["sudo"] if shutil.which("sudo") else []
             return "linux", "dnf", sudo + ["dnf", "install", "-y"], "ffmpeg"
@@ -66,10 +74,12 @@ def _detect_platform():
             return "linux", "yum", sudo + ["yum", "install", "-y"], "ffmpeg"
         if shutil.which("pacman"):
             sudo = ["sudo"] if shutil.which("sudo") else []
-            return "linux", "pacman", sudo + ["pacman", "-S", "--noconfirm"], "ffmpeg"
+            return "linux", "pacman", sudo + \
+                ["pacman", "-S", "--noconfirm"], "ffmpeg"
         if shutil.which("zypper"):
             sudo = ["sudo"] if shutil.which("sudo") else []
-            return "linux", "zypper", sudo + ["zypper", "install", "-y"], "ffmpeg"
+            return "linux", "zypper", sudo + \
+                ["zypper", "install", "-y"], "ffmpeg"
         if shutil.which("apk"):
             sudo = ["sudo"] if shutil.which("sudo") else []
             return "linux", "apk", sudo + ["apk", "add"], "ffmpeg"
@@ -78,7 +88,8 @@ def _detect_platform():
             return "macos", "brew", ["brew", "install"], "ffmpeg"
     elif system == "windows":
         if shutil.which("winget"):
-            return "windows", "winget", ["winget", "install", "--exact"], "FFmpeg"
+            return "windows", "winget", [
+                "winget", "install", "--exact"], "FFmpeg"
         if shutil.which("choco"):
             return "windows", "choco", ["choco", "install", "-y"], "ffmpeg"
 
@@ -86,7 +97,8 @@ def _detect_platform():
 
 
 def resolve_media_tool(name):
-    """Find a native executable in operator configuration or the install PATH."""
+    ("Find a native executable in operator configuration or the "
+     "install PATH.")
     executable = f"{name}.exe" if os.name == "nt" else name
     override = os.environ.get(f"LOCALFS_{name.upper()}_PATH")
     if override:
@@ -101,12 +113,17 @@ def resolve_media_tool(name):
         working_dir = Path.cwd().resolve()
         media_roots = [
             Path(root).resolve()
-            for root in (config.MEDIA_FOLDER, *config.MEDIA_EXTRA_DIRS.values(), config.THUMBNAIL_FOLDER)
+            for root in (
+                config.MEDIA_FOLDER, *config.MEDIA_EXTRA_DIRS.values(),
+                config.THUMBNAIL_FOLDER
+            )
         ]
     except (OSError, RuntimeError, ValueError):
         return None
     for candidate in candidates:
-        if not candidate.is_absolute() or (os.name == "nt" and candidate.suffix.lower() != ".exe"):
+        if not candidate.is_absolute() or (
+            os.name == "nt" and candidate.suffix.lower() != ".exe"
+        ):
             continue
         try:
             target = candidate.resolve(strict=True)
@@ -115,13 +132,18 @@ def resolve_media_tool(name):
                 continue
             if not override and working_dir in (directory, target.parent):
                 continue
-            if any(target.is_relative_to(root) or directory.is_relative_to(root) for root in media_roots):
+            if any(
+                target.is_relative_to(root) or directory.is_relative_to(root)
+                for root in media_roots
+            ):
                 continue
             if not target.is_file() or not os.access(target, os.X_OK):
                 continue
             if os.name == "posix" and any(
                 path.stat().st_mode & (stat.S_IWGRP | stat.S_IWOTH)
-                for path in (target, candidate.parent, target.parent, directory)
+                for path in (
+                    target, candidate.parent, target.parent, directory
+                )
             ):
                 continue
         except (OSError, RuntimeError, ValueError):
@@ -146,19 +168,22 @@ def check_ffmpeg():
     if resolve_media_tool("ffmpeg"):
         return
 
-    out("Warning: ffmpeg is not installed — video thumbnails will not be generated.")
+    out("Warning: ffmpeg is not installed — "
+        "video thumbnails will not be generated.")
     os_name, pkg_manager, install_cmd, pkg_name = _detect_platform()
 
     if pkg_manager is None:
         out(f"Auto-install not supported on {os_name}.")
         out("Install ffmpeg manually:")
-        out("  - Windows: Download from https://ffmpeg.org/download.html and add to PATH.")
+        out("  - Windows: Download from https://ffmpeg.org/download.html "
+            "and add to PATH.")
         out("  - macOS: `brew install ffmpeg`")
         out("  - Linux: `sudo apt-get install ffmpeg` or equivalent")
         sys.exit(1)
 
     try:
-        answer = input(f"Install ffmpeg via {pkg_manager}? (Y/n): ").lower().strip()
+        answer = input(
+            f"Install ffmpeg via {pkg_manager}? (Y/n): ").lower().strip()
     except (EOFError, KeyboardInterrupt):
         answer = 'n'
 
@@ -169,7 +194,8 @@ def check_ffmpeg():
             if resolve_media_tool("ffmpeg"):
                 out("ffmpeg installed successfully!")
                 return
-            out("Installation completed but no trusted ffmpeg executable was found.")
+            out("Installation completed but no trusted ffmpeg executable "
+                "was found.")
         except subprocess.CalledProcessError as e:
             out(f"Failed to install ffmpeg: {e}")
         except FileNotFoundError:
@@ -177,10 +203,15 @@ def check_ffmpeg():
 
     out("Continuing without ffmpeg — thumbnails will not be generated.")
 
+
 check_and_install_dependencies()
 check_ffmpeg()
 
-from flask import Flask, render_template, send_from_directory, send_file, request, jsonify, g, abort, redirect, url_for, session
+from flask import (
+    Flask, render_template, send_from_directory,
+    send_file, request, jsonify, g, abort,
+    redirect, url_for, session,
+)
 from concurrent.futures import ThreadPoolExecutor
 import threading
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -192,8 +223,8 @@ from . import theme as theme_mod
 console = Console()
 _pkg_dir = os.path.dirname(__file__)
 app = Flask(__name__,
-    template_folder=os.path.join(_pkg_dir, 'templates'),
-    static_folder=os.path.join(_pkg_dir, 'static'))
+            template_folder=os.path.join(_pkg_dir, 'templates'),
+            static_folder=os.path.join(_pkg_dir, 'static'))
 app.secret_key = config.SECRET_KEY
 
 _share_enabled = False
@@ -212,6 +243,7 @@ def load_users():
             return json.load(f)
     except (OSError, ValueError):
         return {}
+
 
 def save_users(users):
     """Save user records to the configured users file."""
@@ -267,6 +299,7 @@ def setup_directories():
     os.makedirs(config.THUMBNAIL_FOLDER, exist_ok=True)
     os.makedirs(config.TRASH_FOLDER, exist_ok=True)
 
+
 def log_activity(event_type, details):
     """Record an application activity event."""
     log_file_path = os.path.join(config.DATA_FOLDER, config.DATA_FILE)
@@ -296,7 +329,7 @@ def log_activity(event_type, details):
         app.logger.warning("Could not write the activity log")
 
 
-# ─── Trash / Recycle Bin ──────────────────────────────────────────────────────
+# ─── Trash / Recycle Bin ────────────────────────────────────────────────
 
 def _load_trash_metadata():
     path = os.path.join(config.TRASH_FOLDER, config.TRASH_METADATA_FILE)
@@ -353,7 +386,11 @@ def _restore_file(trash_name):
     trash_path = os.path.join(config.TRASH_FOLDER, trash_name)
     if not os.path.isfile(trash_path):
         return False
-    orig_dir = resolve_media_path(entry["original_path"]) if entry["original_path"] else config.MEDIA_FOLDER
+    orig_dir = (
+        resolve_media_path(entry["original_path"])
+        if entry["original_path"]
+        else config.MEDIA_FOLDER
+    )
     if orig_dir is None:
         orig_dir = config.MEDIA_FOLDER
     os.makedirs(orig_dir, exist_ok=True)
@@ -447,6 +484,7 @@ PREVIEWABLE_EXTENSIONS = {
     '.tex': 'text', '.pdf': 'pdf',
 }
 
+
 def get_file_type(filename):
     image_ext = ['.jpg', '.jpeg', '.png', '.gif', '.webp']
     video_ext = ['.mp4', '.webm', '.ogg', '.mkv', '.mov', '.avi']
@@ -461,20 +499,25 @@ def get_file_type(filename):
         return 'audio'
     return 'other'
 
+
 def get_mime_type(filename):
     mime_type, _ = mimetypes.guess_type(filename)
     return mime_type or 'application/octet-stream'
 
+
 def is_media_playable(file_type):
     return file_type in ('video', 'audio')
+
 
 def is_previewable(filename):
     _, ext = os.path.splitext(filename)
     return ext.lower() in PREVIEWABLE_EXTENSIONS
 
+
 def get_preview_type(filename):
     _, ext = os.path.splitext(filename)
     return PREVIEWABLE_EXTENSIONS.get(ext.lower(), 'text')
+
 
 def get_language_class(filename):
     _, ext = os.path.splitext(filename)
@@ -496,10 +539,12 @@ def get_language_class(filename):
     }
     return lang_map.get(ext.lower(), '')
 
-# ─── Media Metadata ───────────────────────────────────────────────────────────
+# ─── Media Metadata ─────────────────────────────────────────────────────
+
 
 _METADATA_CACHE = {}
 _METADATA_CACHE_MAX = 200
+
 
 def get_media_metadata(filename):
     """Retrieve available metadata for a media file."""
@@ -514,8 +559,24 @@ def get_media_metadata(filename):
 
     meta = {"filename": os.path.basename(abs_path)}
     ext = os.path.splitext(abs_path)[1].lower()
-    img_exts = {'.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.tiff', '.avif'}
-    video_exts = {'.mp4', '.mkv', '.webm', '.mov', '.avi', '.m4v', '.ts', '.mts'}
+    img_exts = {
+        '.png',
+        '.jpg',
+        '.jpeg',
+        '.gif',
+        '.bmp',
+        '.webp',
+        '.tiff',
+        '.avif'}
+    video_exts = {
+        '.mp4',
+        '.mkv',
+        '.webm',
+        '.mov',
+        '.avi',
+        '.m4v',
+        '.ts',
+        '.mts'}
 
     stat = os.stat(abs_path)
     meta["size"] = stat.st_size
@@ -541,7 +602,8 @@ def get_media_metadata(filename):
             result = subprocess.run(
                 [ffprobe, '-v', 'quiet', '-print_format', 'json',
                  '-show_format', '-show_streams', os.path.abspath(abs_path)],
-                capture_output=True, text=True, timeout=15, check=True, shell=False
+                capture_output=True, text=True, timeout=15,
+                check=True, shell=False
             )
             data = json.loads(result.stdout)
             if not isinstance(data, dict):
@@ -569,7 +631,10 @@ def get_media_metadata(filename):
             app.logger.debug("Media metadata tool unavailable")
         except subprocess.TimeoutExpired:
             app.logger.warning("Media metadata probe timed out")
-        except (OSError, subprocess.CalledProcessError, ValueError, TypeError, OverflowError):
+        except (
+            OSError, subprocess.CalledProcessError, ValueError, TypeError,
+            OverflowError
+        ):
             app.logger.debug("Could not read media metadata")
 
     if len(_METADATA_CACHE) >= _METADATA_CACHE_MAX:
@@ -578,13 +643,15 @@ def get_media_metadata(filename):
     return meta
 
 
-_thumbnail_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="thumb")
+_thumbnail_executor = ThreadPoolExecutor(
+    max_workers=2, thread_name_prefix="thumb")
 _thumbnail_pending = set()
 _thumbnail_failed = set()
 _thumbnail_lock = threading.Lock()
 
 
-def _generate_thumbnail_task(filename, source_path, thumb_rel, dest_path, thumb_dir):
+def _generate_thumbnail_task(
+        filename, source_path, thumb_rel, dest_path, thumb_dir):
     try:
         ffmpeg = resolve_media_tool("ffmpeg")
         if ffmpeg is None:
@@ -592,7 +659,8 @@ def _generate_thumbnail_task(filename, source_path, thumb_rel, dest_path, thumb_
         os.makedirs(thumb_dir, exist_ok=True)
         command = [
             ffmpeg, '-i', os.path.abspath(source_path), '-ss', '00:00:01.000',
-            '-vframes', '1', '-y', os.path.abspath(dest_path), '-loglevel', 'error'
+            '-vframes', '1', '-y', os.path.abspath(
+                dest_path), '-loglevel', 'error'
         ]
         subprocess.run(command, check=True, shell=False)
         with _thumbnail_lock:
@@ -638,6 +706,7 @@ def generate_thumbnail(filename):
     )
     return None
 
+
 def get_file_size(filepath):
     size_bytes = os.path.getsize(filepath)
     if size_bytes < 1024:
@@ -675,14 +744,17 @@ def list_media_files(directory, relative_dir=""):
     files = []
     dirs = []
     try:
-        allowed_exts = [e.strip() for e in config.ALLOWED_EXTENSIONS.lower().split(" ") if e]
+        allowed_exts = [e.strip()
+                        for e in config.ALLOWED_EXTENSIONS.lower().split(" ")
+                        if e]
         for entry in sorted(os.listdir(directory)):
             filepath = os.path.join(directory, entry)
             rel_path = f"{relative_dir}/{entry}" if relative_dir else entry
             if os.path.isdir(filepath):
                 dirs.append({"name": entry, "path": rel_path})
                 continue
-            if allowed_exts and not any(entry.lower().endswith(e) for e in allowed_exts):
+            if allowed_exts and not any(
+                    entry.lower().endswith(e) for e in allowed_exts):
                 continue
             files.append(entry)
     except OSError:
@@ -744,40 +816,80 @@ def parent_dir(relative_dir):
 @app.before_request
 def before_request_func():
     g.share_api = _share_enabled
-    exemptions = ['login', 'static', 'serve_media', 'serve_thumbnail', 'preview_file', 'trash_list', 'trash_restore', 'trash_empty']
+    exemptions = [
+        'login',
+        'static',
+        'serve_media',
+        'serve_thumbnail',
+        'preview_file',
+        'trash_list',
+        'trash_restore',
+        'trash_empty']
     if request.endpoint in exemptions:
         return
     if config.WEBSITE_ACCESS_KEY_REQUIRED:
-        protected_endpoints = ['index', 'player', 'settings', 'upload_file', 'delete_file', 'rename_file', 'batch_delete', 'batch_download', 'create_dir', 'move_file', 'copy_file', 'dir_tree', 'api_metadata', 'gallery_images', 'poll_changes']
+        protected_endpoints = [
+            'index',
+            'player',
+            'settings',
+            'upload_file',
+            'delete_file',
+            'rename_file',
+            'batch_delete',
+            'batch_download',
+            'create_dir',
+            'move_file',
+            'copy_file',
+            'dir_tree',
+            'api_metadata',
+            'gallery_images',
+            'poll_changes']
         if request.endpoint in protected_endpoints:
             if session.get('authenticated'):
                 return
             provided_key = request.args.get('key')
             if provided_key != config.API_KEY:
-                log_activity("web_access_denied", {"reason": "Invalid or missing web access key"})
+                log_activity("web_access_denied",
+                             {"reason": "Invalid or missing web access key"})
                 if request.endpoint == 'login':
                     return
-                abort(401, description="Unauthorized: A valid access key is required.")
+                abort(
+                    401,
+                    description=(
+                        "Unauthorized: A valid access key "
+                        "is required."
+                    ))
 
 
 @app.errorhandler(401)
 def unauthorized_error(e):
-    return render_template('error.html', code=401, message="Unauthorized: A valid access key is required."), 401
+    return render_template(
+        'error.html', code=401,
+        message="Unauthorized: A valid access key is required.",
+    ), 401
 
 
 @app.errorhandler(403)
 def forbidden_error(e):
-    return render_template('error.html', code=403, message="Forbidden: You don't have permission to access this resource."), 403
+    return render_template(
+        'error.html', code=403,
+        message=(
+            "Forbidden: You don't have permission "
+            "to access this resource."
+        ),
+    ), 403
 
 
 @app.errorhandler(404)
 def not_found_error(e):
-    return render_template('error.html', code=404, message="Page not found."), 404
+    return render_template('error.html', code=404,
+                           message="Page not found."), 404
 
 
 @app.errorhandler(500)
 def internal_error(e):
-    return render_template('error.html', code=500, message="Internal server error."), 500
+    return render_template('error.html', code=500,
+                           message="Internal server error."), 500
 
 
 def _matches_size_filter(filepath, search_size):
@@ -797,6 +909,8 @@ def _matches_size_filter(filepath, search_size):
         return size >= 100 * 1024 * 1024
 
     return True
+
+
 def _sort_files(files_to_share, base, sort_by, sort_order):
     """Sort files according to the requested criteria."""
     reverse = sort_order == "desc"
@@ -830,6 +944,8 @@ def _sort_files(files_to_share, base, sort_by, sort_order):
             key=lambda f: f["name"].lower(),
             reverse=reverse
         )
+
+
 def _resolve_index_directory(relative_dir, search_q, dirs):
     """Resolve the requested directory and collect virtual folders."""
     if not relative_dir:
@@ -895,7 +1011,8 @@ def index():
                            breadcrumbs=build_breadcrumbs(relative_dir),
                            parent_dir=parent_dir(relative_dir),
                            current_dir=relative_dir,
-                           search_q=search_q, search_type=search_type, search_size=search_size,
+                           search_q=search_q, search_type=search_type,
+                           search_size=search_size,
                            sort_by=sort_by, sort_order=sort_order)
 
 
@@ -915,11 +1032,14 @@ def player(filename):
     base_dir = os.path.dirname(filepath)
     dir_files = []
     try:
-        allowed_exts = [e.strip() for e in config.ALLOWED_EXTENSIONS.lower().split(" ") if e]
+        allowed_exts = [e.strip()
+                        for e in config.ALLOWED_EXTENSIONS.lower().split(" ")
+                        if e]
         for entry in sorted(os.listdir(base_dir)):
             if not os.path.isfile(os.path.join(base_dir, entry)):
                 continue
-            if allowed_exts and not any(entry.lower().endswith(e) for e in allowed_exts):
+            if allowed_exts and not any(
+                    entry.lower().endswith(e) for e in allowed_exts):
                 continue
             if get_file_type(entry) != file_type:
                 continue
@@ -927,9 +1047,11 @@ def player(filename):
     except OSError:
         pass
 
-    current_i = dir_files.index(os.path.basename(filename)) if os.path.basename(filename) in dir_files else -1
+    current_i = dir_files.index(os.path.basename(
+        filename)) if os.path.basename(filename) in dir_files else -1
     prev_file = dir_files[current_i - 1] if current_i > 0 else None
-    next_file = dir_files[current_i + 1] if current_i != -1 and current_i < len(dir_files) - 1 else None
+    next_file = dir_files[current_i + 1] if current_i != - \
+        1 and current_i < len(dir_files) - 1 else None
 
     dir_prefix = os.path.dirname(filename)
     if prev_file:
@@ -939,7 +1061,9 @@ def player(filename):
 
     subtitle = _find_subtitle(filepath)
 
-    log_activity("media_play_request", {"filename": filename, "type": file_type})
+    log_activity(
+        "media_play_request", {
+            "filename": filename, "type": file_type})
 
     return render_template(
         "player.html",
@@ -964,7 +1088,8 @@ def _find_subtitle(filepath):
 def _try_render_markdown(text):
     try:
         import markdown
-        return markdown.markdown(text, extensions=['fenced_code', 'codehilite', 'tables'])
+        return markdown.markdown(
+            text, extensions=['fenced_code', 'codehilite', 'tables'])
     except ImportError:
         return None
 
@@ -980,7 +1105,8 @@ def preview_file(filename):
     file_size = get_file_size(filepath)
 
     if preview_type == 'pdf':
-        return render_template('preview.html', filename=filename, preview_type='pdf',
+        return render_template('preview.html', filename=filename,
+                               preview_type='pdf',
                                content=None, language='', filepath=filename,
                                raw_content=None, file_size=file_size)
 
@@ -1000,11 +1126,15 @@ def preview_file(filename):
             content = rendered
             preview_type = 'rendered_markdown'
 
-    log_activity("file_preview", {"filename": filename, "preview_type": preview_type})
+    log_activity(
+        "file_preview", {
+            "filename": filename, "preview_type": preview_type})
 
-    return render_template('preview.html', filename=filename, preview_type=preview_type,
+    return render_template('preview.html', filename=filename,
+                           preview_type=preview_type,
                            content=content, raw_content=raw_content,
-                           language=language, filepath=filename, file_size=file_size)
+                           language=language, filepath=filename,
+                           file_size=file_size)
 
 
 @app.route('/media/<path:filename>')
@@ -1020,7 +1150,8 @@ def serve_media(filename):
 
 @app.route('/favicon.ico')
 def favicon():
-    return send_from_directory(app.static_folder, "logo.svg", mimetype="image/svg+xml")
+    return send_from_directory(
+        app.static_folder, "logo.svg", mimetype="image/svg+xml")
 
 
 @app.route('/thumbnails/<path:filename>')
@@ -1054,11 +1185,21 @@ def api_metadata():
 @app.route('/gallery-images')
 def gallery_images():
     rel_dir = request.args.get("dir", "")
-    directory = safe_join(config.MEDIA_FOLDER, rel_dir) if rel_dir else config.MEDIA_FOLDER
+    directory = safe_join(config.MEDIA_FOLDER,
+                          rel_dir) if rel_dir else config.MEDIA_FOLDER
     if directory is None or not os.path.isdir(directory):
         return jsonify([])
 
-    img_exts = {'.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.tiff', '.avif', '.svg'}
+    img_exts = {
+        '.png',
+        '.jpg',
+        '.jpeg',
+        '.gif',
+        '.bmp',
+        '.webp',
+        '.tiff',
+        '.avif',
+        '.svg'}
     images = []
     try:
         for entry in sorted(os.listdir(directory)):
@@ -1079,7 +1220,8 @@ def gallery_images():
 @app.route('/poll-changes')
 def poll_changes():
     rel_dir = request.args.get("dir", "")
-    directory = safe_join(config.MEDIA_FOLDER, rel_dir) if rel_dir else config.MEDIA_FOLDER
+    directory = safe_join(config.MEDIA_FOLDER,
+                          rel_dir) if rel_dir else config.MEDIA_FOLDER
     if directory is None or not os.path.isdir(directory):
         return jsonify({"hash": ""})
 
@@ -1107,7 +1249,9 @@ def api_data():
 
     provided_key = request.args.get('key')
     if provided_key != config.API_KEY:
-        log_activity("api_access_denied", {"reason": "Invalid or missing API key"})
+        log_activity(
+            "api_access_denied", {
+                "reason": "Invalid or missing API key"})
         return jsonify({"error": "Invalid or missing API key"}), 401
 
     log_activity("api_access_granted", {})
@@ -1124,7 +1268,9 @@ def api_data():
 @app.route('/upload', methods=['POST'])
 def upload_file():
     relative_dir = request.form.get("dir", "")
-    dest_dir = safe_join(config.MEDIA_FOLDER, relative_dir) if relative_dir else config.MEDIA_FOLDER
+    dest_dir = safe_join(
+        config.MEDIA_FOLDER,
+        relative_dir) if relative_dir else config.MEDIA_FOLDER
 
     if dest_dir is None:
         abort(400)
@@ -1161,7 +1307,12 @@ def delete_file():
     filename = request.form.get("filename", "")
     relative_dir = request.form.get("dir", "")
 
-    filepath = safe_join(config.MEDIA_FOLDER, relative_dir, filename) if relative_dir else safe_join(config.MEDIA_FOLDER, filename)
+    filepath = safe_join(
+        config.MEDIA_FOLDER,
+        relative_dir,
+        filename) if relative_dir else safe_join(
+        config.MEDIA_FOLDER,
+        filename)
 
     if filepath is None or not os.path.isfile(filepath):
         return jsonify({"error": "File not found"}), 404
@@ -1170,7 +1321,10 @@ def delete_file():
     if not trash_name:
         return jsonify({"error": "Failed to move file to trash"}), 500
 
-    log_activity("file_deleted", {"filename": filename, "dir": relative_dir, "trash_name": trash_name})
+    log_activity("file_deleted",
+                 {"filename": filename,
+                  "dir": relative_dir,
+                  "trash_name": trash_name})
     return jsonify({"success": True, "trash_name": trash_name})
 
 
@@ -1183,8 +1337,18 @@ def rename_file():
     if not new_name or not filename:
         return jsonify({"error": "Both filename and new_name required"}), 400
 
-    filepath = safe_join(config.MEDIA_FOLDER, relative_dir, filename) if relative_dir else safe_join(config.MEDIA_FOLDER, filename)
-    new_filepath = safe_join(config.MEDIA_FOLDER, relative_dir, new_name) if relative_dir else safe_join(config.MEDIA_FOLDER, new_name)
+    filepath = safe_join(
+        config.MEDIA_FOLDER,
+        relative_dir,
+        filename) if relative_dir else safe_join(
+        config.MEDIA_FOLDER,
+        filename)
+    new_filepath = safe_join(
+        config.MEDIA_FOLDER,
+        relative_dir,
+        new_name) if relative_dir else safe_join(
+        config.MEDIA_FOLDER,
+        new_name)
 
     if filepath is None or new_filepath is None:
         return jsonify({"error": "Invalid path"}), 400
@@ -1196,11 +1360,13 @@ def rename_file():
         return jsonify({"error": "Target filename already exists"}), 409
 
     os.rename(filepath, new_filepath)
-    log_activity("file_renamed", {"from": filename, "to": new_name, "dir": relative_dir})
+    log_activity(
+        "file_renamed", {
+            "from": filename, "to": new_name, "dir": relative_dir})
     return jsonify({"success": True})
 
 
-# ─── Trash routes ─────────────────────────────────────────────────────────────
+# ─── Trash routes ───────────────────────────────────────────────────────
 
 @app.route('/trash', methods=['GET'])
 def trash_list():
@@ -1226,7 +1392,7 @@ def trash_empty():
     return jsonify({"success": True})
 
 
-# ─── Batch operations ─────────────────────────────────────────────────────────
+# ─── Batch operations ───────────────────────────────────────────────────
 
 @app.route('/batch-delete', methods=['POST'])
 def batch_delete():
@@ -1237,14 +1403,22 @@ def batch_delete():
     for entry in data["files"]:
         filename = entry.get("filename", "")
         relative_dir = entry.get("dir", "")
-        filepath = safe_join(config.MEDIA_FOLDER, relative_dir, filename) if relative_dir else safe_join(config.MEDIA_FOLDER, filename)
+        filepath = safe_join(
+            config.MEDIA_FOLDER,
+            relative_dir,
+            filename) if relative_dir else safe_join(
+            config.MEDIA_FOLDER,
+            filename)
         if filepath and os.path.isfile(filepath):
             trash_name = _trash_file(filepath, relative_dir)
-            results.append({"filename": filename, "success": bool(trash_name), "trash_name": trash_name})
+            results.append({"filename": filename, "success": bool(
+                trash_name), "trash_name": trash_name})
         else:
-            results.append({"filename": filename, "success": False, "error": "not_found"})
+            results.append(
+                {"filename": filename, "success": False, "error": "not_found"})
     log_activity("batch_delete", {"count": len(results)})
-    return jsonify({"results": results, "total": len(results), "succeeded": sum(1 for r in results if r["success"])})
+    return jsonify({"results": results, "total": len(results),
+                   "succeeded": sum(1 for r in results if r["success"])})
 
 
 @app.route('/batch-download', methods=['POST'])
@@ -1257,16 +1431,23 @@ def batch_download():
         for entry in data["files"]:
             filename = entry.get("filename", "")
             relative_dir = entry.get("dir", "")
-            filepath = safe_join(config.MEDIA_FOLDER, relative_dir, filename) if relative_dir else safe_join(config.MEDIA_FOLDER, filename)
+            filepath = safe_join(
+                config.MEDIA_FOLDER,
+                relative_dir,
+                filename) if relative_dir else safe_join(
+                config.MEDIA_FOLDER,
+                filename)
             if filepath and os.path.isfile(filepath):
-                arcname = os.path.join(relative_dir, filename) if relative_dir else filename
+                arcname = os.path.join(
+                    relative_dir, filename) if relative_dir else filename
                 zf.write(filepath, arcname)
     buf.seek(0)
     log_activity("batch_download", {"count": len(data["files"])})
-    return send_file(buf, mimetype='application/zip', as_attachment=True, download_name='localfs-batch.zip')
+    return send_file(buf, mimetype='application/zip',
+                     as_attachment=True, download_name='localfs-batch.zip')
 
 
-# ─── Directory and file management ────────────────────────────────────────────
+# ─── Directory and file management ──────────────────────────────────────
 
 @app.route('/create-dir', methods=['POST'])
 def create_dir():
@@ -1279,7 +1460,9 @@ def create_dir():
     if not _is_valid_filename(dirname):
         return jsonify({"error": "Invalid directory name"}), 400
 
-    parent = safe_join(config.MEDIA_FOLDER, relative_dir) if relative_dir else config.MEDIA_FOLDER
+    parent = safe_join(
+        config.MEDIA_FOLDER,
+        relative_dir) if relative_dir else config.MEDIA_FOLDER
     if parent is None:
         return jsonify({"error": "Invalid path"}), 400
 
@@ -1289,8 +1472,11 @@ def create_dir():
 
     try:
         os.makedirs(new_dir, exist_ok=True)
-        log_activity("dir_created", {"dirname": dirname, "parent": relative_dir})
-        return jsonify({"success": True, "path": os.path.join(relative_dir, dirname) if relative_dir else dirname})
+        log_activity(
+            "dir_created", {
+                "dirname": dirname, "parent": relative_dir})
+        return jsonify({"success": True, "path": os.path.join(
+            relative_dir, dirname) if relative_dir else dirname})
     except OSError as e:
         return jsonify({"error": str(e)}), 500
 
@@ -1317,11 +1503,14 @@ def _list_available_dirs(base_dir):
 @app.route('/dir-tree', methods=['GET'])
 def dir_tree():
     current = request.args.get("dir", "")
-    base = safe_join(config.MEDIA_FOLDER, current) if current else config.MEDIA_FOLDER
+    base = safe_join(
+        config.MEDIA_FOLDER,
+        current) if current else config.MEDIA_FOLDER
     if base is None or not os.path.isdir(base):
         return jsonify([])
     subdirs = _list_available_dirs(base)
-    return jsonify([{"name": d, "path": os.path.join(current, d) if current else d} for d in subdirs])
+    return jsonify([{"name": d, "path": os.path.join(
+        current, d) if current else d} for d in subdirs])
 
 
 @app.route('/move-file', methods=['POST'])
@@ -1333,8 +1522,15 @@ def move_file():
     if not filename:
         return jsonify({"error": "Filename required"}), 400
 
-    src = safe_join(config.MEDIA_FOLDER, source_dir, filename) if source_dir else safe_join(config.MEDIA_FOLDER, filename)
-    dst_dir = safe_join(config.MEDIA_FOLDER, target_dir) if target_dir else config.MEDIA_FOLDER
+    src = safe_join(
+        config.MEDIA_FOLDER,
+        source_dir,
+        filename) if source_dir else safe_join(
+        config.MEDIA_FOLDER,
+        filename)
+    dst_dir = safe_join(
+        config.MEDIA_FOLDER,
+        target_dir) if target_dir else config.MEDIA_FOLDER
 
     if src is None or dst_dir is None:
         return jsonify({"error": "Invalid path"}), 400
@@ -1353,7 +1549,9 @@ def move_file():
 
     try:
         shutil.move(src, dst)
-        log_activity("file_moved", {"filename": filename, "from": source_dir, "to": target_dir})
+        log_activity(
+            "file_moved", {
+                "filename": filename, "from": source_dir, "to": target_dir})
         return jsonify({"success": True})
     except OSError as e:
         return jsonify({"error": str(e)}), 500
@@ -1368,8 +1566,15 @@ def copy_file():
     if not filename:
         return jsonify({"error": "Filename required"}), 400
 
-    src = safe_join(config.MEDIA_FOLDER, source_dir, filename) if source_dir else safe_join(config.MEDIA_FOLDER, filename)
-    dst_dir = safe_join(config.MEDIA_FOLDER, target_dir) if target_dir else config.MEDIA_FOLDER
+    src = safe_join(
+        config.MEDIA_FOLDER,
+        source_dir,
+        filename) if source_dir else safe_join(
+        config.MEDIA_FOLDER,
+        filename)
+    dst_dir = safe_join(
+        config.MEDIA_FOLDER,
+        target_dir) if target_dir else config.MEDIA_FOLDER
 
     if src is None or dst_dir is None:
         return jsonify({"error": "Invalid path"}), 400
@@ -1388,7 +1593,9 @@ def copy_file():
 
     try:
         shutil.copy2(src, dst)
-        log_activity("file_copied", {"filename": filename, "from": source_dir, "to": target_dir})
+        log_activity(
+            "file_copied", {
+                "filename": filename, "from": source_dir, "to": target_dir})
         return jsonify({"success": True})
     except OSError as e:
         return jsonify({"error": str(e)}), 500
@@ -1407,7 +1614,8 @@ def login():
             if key:
                 return redirect(url_for('index', key=key))
             return redirect(url_for('index'))
-        return render_template('login.html', error="Invalid username or password"), 401
+        return render_template(
+            'login.html', error="Invalid username or password"), 401
     return render_template('login.html', error=None)
 
 
@@ -1430,20 +1638,25 @@ def settings():
         return redirect(url_for('index'))
 
     theme_name = theme_mod.CURRENT_THEME
-    return render_template('settings.html', current_theme=theme_name, themes=theme_mod.get_all_themes())
+    return render_template(
+        'settings.html', current_theme=theme_name,
+        themes=theme_mod.get_all_themes())
 
 
 def _self_uninstall():
     console.print("[yellow]Uninstalling localfs...[/yellow]")
     try:
-        subprocess.check_call([sys.executable, "-m", "pip", "uninstall", "-y", "localfs"])
+        subprocess.check_call(
+            [sys.executable, "-m", "pip", "uninstall", "-y", "localfs"])
         console.print("[green]localfs uninstalled successfully.[/green]")
     except subprocess.CalledProcessError as e:
         console.print(f"[red]Failed to uninstall localfs: {e}[/red]")
 
     if os.path.isdir(config.BASE_DIR):
         shutil.rmtree(config.BASE_DIR, ignore_errors=True)
-        console.print(f"[green]Removed localfs data: {config.BASE_DIR}[/green]")
+        console.print(
+            f"[green]Removed localfs data: {
+                config.BASE_DIR}[/green]")
 
     sys.exit(0)
 
@@ -1451,15 +1664,22 @@ def _self_uninstall():
 @click.command()
 @click.version_option(version=config.VERSION, prog_name="localfs")
 @click.option('-s', '--share', is_flag=False, flag_value='key', default=None,
-              help='Enable API sharing. Use "--share free" to run without any key/auth.')
-@click.option('--selfuninstall', is_flag=True, help='Uninstall localfs and clean up configuration.')
-@click.option('--port', type=int, default=None, help='Server port (default: 5000).')
-@click.option('--host', default=None, help='Server bind address (default: 0.0.0.0).')
+              help='Enable API sharing. '
+              'Use "--share free" to run without any key/auth.')
+@click.option('--selfuninstall', is_flag=True,
+              help='Uninstall localfs and clean up configuration.')
+@click.option('--port', type=int, default=None,
+              help='Server port (default: 5000).')
+@click.option('--host', default=None,
+              help='Server bind address (default: 0.0.0.0).')
 @click.option('--key', default=None, help='Access key for this session.')
 @click.option('--media', default=None, help='Path to media directory.')
-@click.option('--no-auth', is_flag=True, help='Disable access key requirement.')
+@click.option('--no-auth', is_flag=True,
+              help='Disable access key requirement.')
 @click.option('--theme', default=None, help='Theme name (default: dark).')
-@click.option('--mode', default=None, type=click.Choice(['dark', 'light']), help='Color mode: dark or light.')
+@click.option('--mode', default=None,
+              type=click.Choice(['dark', 'light']),
+              help='Color mode: dark or light.')
 @click.option(
     '--add-user', 'username_to_add', default=None,
     help='Create a user account (prompts for password).'
@@ -1526,7 +1746,9 @@ def main(share, selfuninstall, port, host, key, media, no_auth,
     setup_directories()
 
     console.print("[bold green]Starting localfs server...[/bold green]")
-    console.print(f" * Media Folder: [cyan]{os.path.abspath(config.MEDIA_FOLDER)}[/cyan]")
+    console.print(
+        f" * Media Folder: [cyan]{os.path.abspath(config.MEDIA_FOLDER)}"
+        f"[/cyan]")
 
     try:
         import socket
@@ -1541,23 +1763,42 @@ def main(share, selfuninstall, port, host, key, media, no_auth,
     access_url_net = f"http://{local_ip}:{config.PORT}"
 
     if share == 'free':
-        console.print(" * Mode: [bold green]Free[/bold green] — no key required, open access")
-        console.print(f" * Local:    [link={access_url_local}]{access_url_local}[/link]")
-        console.print(f" * Network:  [link={access_url_net}]{access_url_net}[/link]")
+        console.print(
+            " * Mode: [bold green]Free[/bold green] — no key "
+            "required, open access")
+        console.print(
+            f" * Local:    [link={access_url_local}]{access_url_local}[/link]")
+        console.print(
+            f" * Network:  [link={access_url_net}]{access_url_net}[/link]")
     elif config.WEBSITE_ACCESS_KEY_REQUIRED:
-        console.print(f" * Website Access Key: [bold magenta]{config.API_KEY}[/bold magenta]")
-        console.print(f" * Local:    [link={access_url_local}/?key={config.API_KEY}]{access_url_local}/?key={config.API_KEY}[/link]")
-        console.print(f" * Network:  [link={access_url_net}/?key={config.API_KEY}]{access_url_net}/?key={config.API_KEY}[/link]")
+        console.print(
+            f" * Website Access Key: [bold magenta]"
+            f"{config.API_KEY}[/bold magenta]")
+        console.print(
+            f" * Local:    [link={access_url_local}/?key={
+                config.API_KEY}]{access_url_local}/?key={
+                config.API_KEY}[/link]")
+        console.print(
+            f" * Network:  [link={access_url_net}/?key={config.API_KEY}"
+            f"]{access_url_net}/?key={config.API_KEY}[/link]")
     else:
-        console.print(f" * Local:    [link={access_url_local}]{access_url_local}[/link]")
-        console.print(f" * Network:  [link={access_url_net}]{access_url_net}[/link]")
+        console.print(
+            f" * Local:    [link={access_url_local}]{access_url_local}[/link]")
+        console.print(
+            f" * Network:  [link={access_url_net}]{access_url_net}[/link]")
 
     if share == 'key':
-        console.print(" * API Sharing: [bold green]Enabled[/bold green] (endpoint: /api)")
+        console.print(
+            " * API Sharing: [bold green]Enabled[/bold green] "
+            "(endpoint: /api)")
 
     console.print("[yellow]Press CTRL+C to stop the server.[/yellow]")
 
-    app.run(host=config.HOST, port=config.PORT, debug=config.DEBUG, threaded=True)
+    app.run(
+        host=config.HOST,
+        port=config.PORT,
+        debug=config.DEBUG,
+        threaded=True)
 
 
 if __name__ == '__main__':
